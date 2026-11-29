@@ -16,7 +16,7 @@ from import_panel import ImportPanel
 from overview_panel import OverviewPanel
 from rework_panel import Ex1115Panel, Ex1118Panel
 from theme import (ACCENT, ACCENT_SOFT, FONT, HOVER, MUTED, SIDEBAR, TEXT, apply_theme)
-
+from discovery_panel import DiscoveryPanel
 
 class AboutPanel(ttk.Frame):
     def __init__(self, parent):
@@ -32,7 +32,7 @@ class AboutPanel(ttk.Frame):
 
 def main():
     root = tk.Tk()
-    root.title("BPIC17 Event Log Analyzer")
+    root.title("Process Mining Event Log Analyzer")
     root.geometry("1180x820")
     root.minsize(1000, 700)
     apply_theme(root)
@@ -49,9 +49,9 @@ def main():
 
     header = ttk.Frame(main_area, style="Header.TFrame", padding=(24, 20, 24, 16))
     header.pack(fill="x")
-    ttk.Label(header, text="BPIC17 Event Log Analyzer",
+    ttk.Label(header, text="Process Mining Event Log Analyzer",
               style="Title.TLabel").pack(anchor="w")
-    ttk.Label(header, text="Analisis event log proses pengajuan pinjaman",
+    ttk.Label(header, text="",
               style="Subtitle.TLabel").pack(anchor="w", pady=(2, 0))
     ttk.Separator(main_area, orient="horizontal").pack(fill="x")
 
@@ -67,8 +67,9 @@ def main():
     ex1118 = Ex1118Panel(content, on_open_case=lambda cid: open_case(cid))
     ex1122 = Ex1122Panel(content, on_open_case=lambda cid: open_case(cid))
     export_panel = ExportPanel(content)
+    discovery = DiscoveryPanel(content)
     about = AboutPanel(content)
-    data_panels = [overview, ex117, ex1115, ex1118, ex1122, explorer, export_panel]
+    data_panels = [overview, ex117, ex1115, ex1118, ex1122, explorer, export_panel, discovery]
     pages = data_panels + [about]
     for page in pages:
         page.grid(row=0, column=0, sticky="nsew")
@@ -131,10 +132,12 @@ def main():
     add_nav("Ekspor", export_panel)
     add_section("LAINNYA")
     add_nav("About", about)
+    add_section("PROCESS DISCOVERY")
+    add_nav("Discovery", discovery)
 
     footer = ttk.Frame(sidebar, style="Sidebar.TFrame")
     footer.pack(side="bottom", fill="x", padx=10, pady=(8, 14))
-    ttk.Label(footer, text="Tahap 1 · BPIC17", style="SidebarMuted.TLabel").pack(
+    ttk.Label(footer, text="Tahap 1 dan 2", style="SidebarMuted.TLabel").pack(
         anchor="w", padx=14, pady=(0, 8))
     close_button = tk.Button(
         footer, text="Tutup aplikasi", anchor="w", relief="flat", bd=0,

@@ -115,7 +115,6 @@ class CaseExplorerPanel(ttk.Frame):
             ))
 
     def open_case(self, case_id):
-        """Dipanggil panel lain (mis. 11.22) untuk langsung menampilkan satu case."""
         self.query.set(str(case_id))
         iid = str(case_id)
         if self.case_table.exists(iid):

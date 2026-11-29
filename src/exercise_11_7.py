@@ -1,15 +1,3 @@
-"""Exercise 11.7 (A-E): jumlah case dan rata-rata cycle time per kelompok.
-
-Semua angka dihitung dari DataFrame log (hasil pm4py.read_xes). Tidak ada angka
-jawaban yang ditulis langsung di kode.
-
-Aturan inti (sesuai instruksi proyek):
-- Satu case dihitung SATU kali, berapa kali pun event pemicunya muncul.
-- Cycle time = timestamp event terakhir - timestamp event pertama, dari SEMUA event
-  case tersebut. Filter hanya memilih case; event tidak pernah dibuang sebelum
-  durasi dihitung.
-- "Contains" (C, D) dan "endpoint" (E) adalah dua aturan berbeda.
-"""
 from dataclasses import dataclass
 
 import numpy as np
@@ -22,38 +10,31 @@ ACCEPTED = "O_Accepted"
 REFUSED = "O_Refused"
 CANCELLED = "O_Cancelled"
 
-POS = "_pos"  # posisi baris asli, dipakai sebagai pemutus seri timestamp
+POS = "_pos"
 
 
 @dataclass
 class GroupResult:
-    code: str          # "11.7 A" ... "11.7 E"
+    code: str
     question: str
-    rule: str          # aturan filter dalam kalimat, ditampilkan di GUI/ekspor
-    count: int         # jumlah case lolos filter
-    total_cases: int   # denominator (seluruh case di log aktif)
-    mean_days: float   # rata-rata cycle time kelompok (hari); NaN jika kelompok kosong
-    cases: pd.DataFrame  # kolom: case, start, end, days, bukti
+    rule: str
+    count: int
+    total_cases: int
+    mean_days: float
+    cases: pd.DataFrame
 
 
 def order_events(df):
-    """Urutan event dalam trace: timestamp naik; bila sama, urutan baris di file.
-
-    Urutan baris di file dipakai sebagai pemutus seri karena itu urutan aktual
-    yang direkam log. Sort memakai kolom _pos agar hasilnya pasti deterministik.
-    """
     ordered = df.assign(**{POS: np.arange(len(df))})
     ordered = ordered.sort_values([CASE, TIME, POS])
     return ordered.drop(columns=POS)
 
 
 def cases_containing(df, activity):
-    """Case yang memuat minimal satu event dengan concept:name == activity."""
     return pd.Index(df.loc[df[ACTIVITY] == activity, CASE].unique())
 
 
 def cases_ending_with(df, activity):
-    """Case yang event TERAKHIR-nya (menurut order_events) adalah activity."""
     last = order_events(df).drop_duplicates(CASE, keep="last")
     return pd.Index(last.loc[last[ACTIVITY] == activity, CASE])
 
@@ -79,7 +60,6 @@ def _endpoint_evidence(df, activity):
 
 
 def analyze_exercise_11_7(df):
-    """Hitung kelima jawaban 11.7 A-E. Mengembalikan list GroupResult (urutan A..E)."""
     durations = case_durations(df)
     all_ids = pd.Index(durations[CASE])
     total = len(all_ids)
@@ -107,12 +87,10 @@ def analyze_exercise_11_7(df):
 
 
 def overlap_accepted_refused(df):
-    """Jumlah case yang memuat O_Accepted DAN O_Refused (C dan D tidak eksklusif)."""
     return len(cases_containing(df, ACCEPTED).intersection(cases_containing(df, REFUSED)))
 
 
 def summary_frame(results):
-    """Ringkasan A-E sebagai DataFrame (siap diekspor ke CSV oleh Orang 5)."""
     return pd.DataFrame([{
         "kode": r.code,
         "pertanyaan": r.question,
@@ -124,12 +102,10 @@ def summary_frame(results):
 
 
 def case_list_frame(result):
-    """Daftar case terpilih satu soal (kolom: case, start, end, days, bukti)."""
     return result.cases
 
 
 def case_events(df, case_id):
-    """Urutan event satu case (untuk tombol 'buka rincian case')."""
     ordered = order_events(df[df[CASE] == case_id])
     cols = [c for c in (TIME, ACTIVITY, LIFECYCLE, RESOURCE) if c in ordered.columns]
     return ordered[cols].reset_index(drop=True)

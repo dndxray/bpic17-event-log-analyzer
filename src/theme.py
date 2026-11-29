@@ -1,4 +1,3 @@
-"""Tema visual aplikasi: palet warna, font, dan style ttk."""
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk
@@ -28,7 +27,6 @@ def _choose_font(root):
 
 
 def apply_theme(root):
-    """Pasang tema terang yang tenang dan konsisten untuk seluruh aplikasi."""
     global FONT
     FONT = _choose_font(root)
     for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont",

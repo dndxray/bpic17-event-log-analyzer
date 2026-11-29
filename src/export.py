@@ -1,8 +1,3 @@
-"""Ringkasan jawaban dan ekspor CSV untuk seluruh latihan.
-
-Modul ini sengaja tidak bergantung pada Tkinter supaya mudah diuji. Semua angka
-dihitung ulang dari DataFrame log aktif, bukan ditulis manual.
-"""
 from pathlib import Path
 
 import pandas as pd
@@ -31,7 +26,6 @@ def _mean_days(durations, case_ids):
 
 
 def collect_results(df):
-    """Hitung semua latihan satu kali, lalu dipakai ulang oleh ringkasan/ekspor."""
     return {
         "exercise_11_7": analyze_exercise_11_7(df),
         "exercise_11_15": repeated_complete(df),
@@ -54,7 +48,6 @@ def _summary_row(code, question, rule, count, total, mean_days):
 
 
 def summary_rows(df, results=None):
-    """Satu baris ringkasan per jawaban latihan (11.7 A-E, 11.15, 11.18, 11.22)."""
     results = results or collect_results(df)
     durations = results["durations"]
     total = df[CASE].nunique()
@@ -99,7 +92,6 @@ def _case_meta(durations):
 
 
 def case_rows(df, results=None):
-    """Gabungan daftar case semua latihan dengan kolom yang seragam."""
     results = results or collect_results(df)
     meta = _case_meta(results["durations"])
     rows = []
@@ -137,7 +129,6 @@ def case_rows(df, results=None):
 
 
 def evidence_frames(results):
-    """Tabel bukti event untuk 11.15, 11.18, dan pasangan 11.22."""
     follows = pd.DataFrame([
         {
             CASE: item["case"], "i": item["i"], "j": item["j"],
@@ -158,7 +149,6 @@ def _write(frame, path):
 
 
 def export_all(df, out_dir, results=None):
-    """Tulis ringkasan, daftar case, dan bukti ke folder. Mengembalikan daftar file."""
     results = results or collect_results(df)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)

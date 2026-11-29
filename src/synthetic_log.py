@@ -1,17 +1,4 @@
-"""Builder log sintetis untuk unit test (dipakai bersama seluruh anggota tim).
 
-Contoh:
-    log = (LogBuilder()
-           .trace("C1", "A_Submitted", "O_Accepted")
-           .case("C2").event("O_Refused", resource="u2").event("O_Accepted", at="2024-02-01")
-           .build())
-
-Hasilnya DataFrame berkolom sama dengan pm4py.read_xes:
-case:concept:name, concept:name, time:timestamp (UTC), lifecycle:transition, org:resource.
-
-Urutan baris = urutan pemanggilan .event(). Jika `at` tidak diisi, timestamp otomatis
-naik 1 jam per event (global), sehingga urutan baris == urutan waktu.
-"""
 import pandas as pd
 
 from columns import ACTIVITY, CASE, LIFECYCLE, RESOURCE, TIME
@@ -42,7 +29,6 @@ class LogBuilder:
         return self
 
     def trace(self, case_id, *activities, **event_kwargs):
-        """Pintasan: satu case dengan beberapa aktivitas berurutan."""
         self.case(case_id)
         for activity in activities:
             self.event(activity, **event_kwargs)
