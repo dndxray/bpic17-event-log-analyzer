@@ -1,4 +1,3 @@
-"""Titik masuk aplikasi: python3 main.py"""
 import sys
 from pathlib import Path
 
@@ -9,14 +8,12 @@ from tkinter import ttk
 
 from about import get_about_info
 from case_explorer_panel import CaseExplorerPanel
-from ex1122_panel import Ex1122Panel
-from exercise_11_7_panel import Exercise117Panel
-from export_panel import ExportPanel
+from case_filter_panel import CaseFilterPanel
+from discovery_panel import DiscoveryPanel
 from import_panel import ImportPanel
 from overview_panel import OverviewPanel
-from rework_panel import Ex1115Panel, Ex1118Panel
 from theme import (ACCENT, ACCENT_SOFT, FONT, HOVER, MUTED, SIDEBAR, TEXT, apply_theme)
-from discovery_panel import DiscoveryPanel
+
 
 class AboutPanel(ttk.Frame):
     def __init__(self, parent):
@@ -61,15 +58,11 @@ def main():
     content.grid_propagate(False)
 
     overview = OverviewPanel(content)
-    ex117 = Exercise117Panel(content)
     explorer = CaseExplorerPanel(content)
-    ex1115 = Ex1115Panel(content, on_open_case=lambda cid: open_case(cid))
-    ex1118 = Ex1118Panel(content, on_open_case=lambda cid: open_case(cid))
-    ex1122 = Ex1122Panel(content, on_open_case=lambda cid: open_case(cid))
-    export_panel = ExportPanel(content)
+    case_filter = CaseFilterPanel(content, on_open_case=lambda cid: open_case(cid))
     discovery = DiscoveryPanel(content)
     about = AboutPanel(content)
-    data_panels = [overview, ex117, ex1115, ex1118, ex1122, explorer, export_panel, discovery]
+    data_panels = [overview, case_filter, explorer, discovery]
     pages = data_panels + [about]
     for page in pages:
         page.grid(row=0, column=0, sticky="nsew")
@@ -117,23 +110,18 @@ def main():
 
     brand = ttk.Frame(sidebar, style="Sidebar.TFrame")
     brand.pack(fill="x", padx=22, pady=(22, 4))
-    ttk.Label(brand, text="BPIC17", style="Brand.TLabel").pack(anchor="w")
+    ttk.Label(brand, text="Process Mining", style="Brand.TLabel").pack(anchor="w")
     ttk.Label(brand, text="Event Log Analyzer", style="BrandSub.TLabel").pack(anchor="w")
 
     add_section("RINGKASAN")
     add_nav("Overview", overview)
-    add_section("LATIHAN")
-    add_nav("Exercise 11.7", ex117)
-    add_nav("Exercise 11.15", ex1115)
-    add_nav("Exercise 11.18", ex1118)
-    add_nav("Exercise 11.22", ex1122)
-    add_section("DATA & OUTPUT")
+    add_section("ANALISIS LOG")
+    add_nav("Case Filter", case_filter)
     add_nav("Case Explorer", explorer)
-    add_nav("Ekspor", export_panel)
-    add_section("LAINNYA")
-    add_nav("About", about)
     add_section("PROCESS DISCOVERY")
     add_nav("Discovery", discovery)
+    add_section("LAINNYA")
+    add_nav("About", about)
 
     footer = ttk.Frame(sidebar, style="Sidebar.TFrame")
     footer.pack(side="bottom", fill="x", padx=10, pady=(8, 14))
