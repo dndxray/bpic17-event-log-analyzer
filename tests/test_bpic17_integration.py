@@ -1,4 +1,4 @@
-"""Regresi pada BPIC17 asli. Dilewati otomatis bila data/BPI_Challenge_2017.xes.gz tidak ada.
+"""Regresi pada BPIC17 asli. Dilewati otomatis bila data/BPI Challenge 2017.xes.gz tidak ada.
 
 Angka acuan dihitung ulang secara independen (tanpa modul filters) dari berkas XES.
 """
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-DATA = Path(__file__).resolve().parent.parent / "data" / "BPI_Challenge_2017.xes.gz"
+DATA = Path(__file__).resolve().parent.parent / "data" / "BPI Challenge 2017.xes.gz"
 pytest.importorskip("pm4py")
 
 import presets  # noqa: E402

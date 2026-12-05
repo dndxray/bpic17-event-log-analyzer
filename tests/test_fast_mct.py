@@ -6,7 +6,7 @@ import pm4py.algo.analysis.woflan.graphs.minimal_coverability_graph.minimal_cove
 from pm4py.objects.petri_net.obj import Marking, PetriNet
 from pm4py.objects.petri_net.utils import petri_utils as pu
 
-from src import fast_mct
+import fast_mct
 
 ORIGINAL = mcg.minimal_coverability_tree
 

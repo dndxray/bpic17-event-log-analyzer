@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from tkinter import filedialog, ttk
 
-from discovery import DiscoveryResult, discover_and_evaluate, export_svg
+from discovery import DiscoveryResult, discover_and_evaluate, export_svg, marking_text
 from log_summary import format_summary, summarize_log
 from results_export import append_result
 from worker import run_async
@@ -45,8 +45,7 @@ class _DiscoveryBody(ttk.Frame):
         self.heading.pack(anchor="w", pady=(0, 4))
         ttk.Label(
             self,
-            text=("Discovery dijalankan pada log aktif. Filter level case dari latihan "
-                  "lain TIDAK diterapkan otomatis; gunakan log penuh atau filter manual."),
+            text="Discovery selalu memakai log penuh yang diimpor (filter di Filter Builder tidak ikut diterapkan).",
             wraplength=800, justify="left", style="Muted.TLabel",
         ).pack(anchor="w", pady=(0, 8))
 
@@ -90,7 +89,7 @@ class _DiscoveryBody(ttk.Frame):
         controls2.pack(fill="x", pady=(0, 6), after=controls)
         ttk.Label(controls2, text="Batas waktu soundness (detik, 0 = tanpa batas):",
                   style="Muted.TLabel").pack(side="left")
-        self.sound_limit = tk.IntVar(value=180)
+        self.sound_limit = tk.IntVar(value=600)
         ttk.Spinbox(controls2, from_=0, to=3600, increment=30,
                     textvariable=self.sound_limit, width=6).pack(side="left", padx=(6, 0))
 
@@ -107,6 +106,8 @@ class _DiscoveryBody(ttk.Frame):
         self.rule_label.pack(anchor="w")
         self.metrics_label = ttk.Label(info, text="", style="CardHeading.TLabel")
         self.metrics_label.pack(anchor="w")
+        self.marking_label = ttk.Label(info, text="", style="Muted.TLabel")
+        self.marking_label.pack(anchor="w")
 
         self.quality_frame = ttk.Frame(self)
         self.quality_frame.pack(fill="x", pady=(2, 6))
@@ -164,7 +165,6 @@ class _DiscoveryBody(ttk.Frame):
         ttk.Button(export_row, text="Arti metrik", command=self.show_metric_help).pack(
             side="left", padx=(6, 0))
 
-        # urutan pack: bawah dulu agar tombol tidak hilang saat layar sempit
         self.tree_text.pack_forget()
         export_row.pack_forget()
         export_row.pack(side="bottom", fill="x", pady=(6, 0))
@@ -282,7 +282,7 @@ class _DiscoveryBody(ttk.Frame):
         self.reset_result()
 
     def reset_result(self):
-        self._run_id += 1  # hasil run lama yang masih berjalan diabaikan
+        self._run_id += 1
         self._running = False
         self.run_button.config(state="normal")
         for var in self.quality_vars.values():
@@ -295,6 +295,7 @@ class _DiscoveryBody(ttk.Frame):
         self.canvas.delete("all")
         self.rule_label.config(text="")
         self.metrics_label.config(text="")
+        self.marking_label.config(text="")
         self.status.config(text="")
         self._set_tree_text("")
 
@@ -325,6 +326,7 @@ class _DiscoveryBody(ttk.Frame):
         self.canvas.delete("all")
         self.rule_label.config(text="")
         self.metrics_label.config(text="")
+        self.marking_label.config(text="")
         self._set_tree_text("")
         self._run_id += 1
         run_id = self._run_id
@@ -338,7 +340,7 @@ class _DiscoveryBody(ttk.Frame):
         started = time.perf_counter()
 
         def set_stage(text):
-            self._stage = text  # dipanggil dari thread kerja; hanya menyimpan teks
+            self._stage = text
 
         def poll():
             if self._running and run_id == self._run_id:
@@ -356,7 +358,9 @@ class _DiscoveryBody(ttk.Frame):
         self._running = False
         self.result = result
         self._show_quality(result.quality)
-        self.status.config(text=f"Selesai dalam {result.elapsed_seconds:.1f}s")
+        eval_seconds = sum(result.quality.timings.values()) if result.quality else 0.0
+        self.status.config(
+            text=f"Discovery {result.elapsed_seconds:.2f} dtk · Evaluasi {eval_seconds:.1f} dtk")
         self.run_button.config(state="normal")
         self.rule_label.config(
             text=f"Aturan/parameter: {result.rule} · PM4Py {result.pm4py_version}")
@@ -364,6 +368,9 @@ class _DiscoveryBody(ttk.Frame):
             text=(f"{result.n_cases:,} case · {result.n_events:,} event · "
                   f"{result.n_places} place · {result.n_transitions} transition"
                   ).replace(",", "."))
+        self.marking_label.config(
+            text=(f"Initial marking: {marking_text(result.im)}  ·  "
+                  f"Final marking: {marking_text(result.fm)}"))
         self._load_image(result.image_path)
         self._set_tree_text(result.process_tree or "")
 
@@ -373,6 +380,7 @@ class _DiscoveryBody(ttk.Frame):
         self._running = False
         for var in self.quality_vars.values():
             var.set("N/A")
+        self.marking_label.config(text="")
         self.quality_note.config(text=f"Discovery gagal, tidak ada hasil baru: {error}")
         self.status.config(text=f"Gagal: {error}")
         self.run_button.config(state="normal")
@@ -409,7 +417,7 @@ class _DiscoveryBody(ttk.Frame):
         new_w = max(1, int(self._raw_image.width * self.zoom_level))
         new_h = max(1, int(self._raw_image.height * self.zoom_level))
         longest = max(new_w, new_h)
-        if longest > 8000:  # batasi ukuran gambar agar tidak berat/lag
+        if longest > 8000:
             factor = 8000 / longest
             self.zoom_level *= factor
             new_w = max(1, int(new_w * factor))
@@ -477,7 +485,6 @@ class _DiscoveryBody(ttk.Frame):
 
 
 class DiscoveryPanel(ttk.Frame):
-    """Pembungkus yang dapat di-scroll agar semua kontrol tetap terjangkau di layar pendek."""
 
     def __init__(self, parent):
         super().__init__(parent)
@@ -503,7 +510,6 @@ class DiscoveryPanel(ttk.Frame):
         if not self.winfo_viewable():
             return
         widget = event.widget
-        # roda mouse di atas gambar = zoom; di atas tabel/teks = scroll bawaan widget
         if widget is self.body.canvas or isinstance(widget, (ttk.Treeview, tk.Text)):
             return
         if self._scroll.yview() == (0.0, 1.0):

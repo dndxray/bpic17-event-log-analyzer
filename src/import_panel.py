@@ -2,6 +2,8 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 
 from loader import load_cached
+from mapping import (NONE_CHOICE, ROLES, apply_mapping, guess_mapping,
+                     missing_columns)
 from validation import LogError, validate
 from worker import Worker
 
@@ -17,11 +19,12 @@ class ImportPanel(ttk.Frame):
         self.on_loaded = on_loaded
         self.worker = None
         self._request = 0
+        self._path = ""
 
         ttk.Label(self, text="Impor event log", style="CardHeading.TLabel").grid(
             row=0, column=0, sticky="w")
         self.file_label = ttk.Label(self, text="Belum ada file", style="CardMuted.TLabel")
-        self.open_button = ttk.Button(self, text="Pilih file XES", style="Accent.TButton",
+        self.open_button = ttk.Button(self, text="Pilih file log", style="Accent.TButton",
                                       command=self.choose_file)
         self.progress = ttk.Progressbar(self, mode="indeterminate")
         self.status = ttk.Label(self, text="", style="CardMuted.TLabel")
@@ -34,12 +37,13 @@ class ImportPanel(ttk.Frame):
 
     def choose_file(self):
         path = filedialog.askopenfilename(
-            filetypes=[("Event log XES", "*.xes *.xes.gz"), ("Semua file", "*.*")]
+            filetypes=[("Event log (XES / CSV)", "*.xes *.xes.gz *.csv *.tsv"), ("Semua file", "*.*")]
         )
         if not path:
             return
         self._request += 1
         request = self._request
+        self._path = path
         self.file_label.config(text=_short_path(path))
         self.status.config(text="Membaca log, mohon tunggu...")
         self.open_button.config(state="disabled")
@@ -64,6 +68,20 @@ class ImportPanel(ttk.Frame):
             return
 
         df, elapsed = value
+        note = ""
+        is_table = str(self._path).lower().endswith((".csv", ".tsv"))
+        if is_table or missing_columns(df):
+            mapping = MappingDialog(self, df).show()
+            if mapping is None:
+                self.status.config(text="Impor dibatalkan: kolom belum dipetakan.")
+                return
+            try:
+                df, bad = apply_mapping(df, mapping)
+            except LogError as err:
+                self.status.config(text=f"Gagal: {err}")
+                return
+            if bad:
+                note = f" ({bad} baris dengan timestamp tidak valid dibuang)"
         try:
             info = validate(df)
         except LogError as err:
@@ -71,7 +89,7 @@ class ImportPanel(ttk.Frame):
             return
 
         self.status.config(
-            text=f"Berhasil ({elapsed:.1f} detik): {info['cases']} case, {info['events']} event"
+            text=f"Berhasil ({elapsed:.1f} detik): {info['cases']} case, {info['events']} event{note}"
         )
         self.on_loaded(df, info)
 
@@ -83,6 +101,62 @@ class ImportPanel(ttk.Frame):
         self.file_label.config(text="Belum ada file")
         self.status.config(text="")
         self.open_button.config(state="normal")
+
+
+class MappingDialog:
+    """Dialog modal: pilih kolom sumber untuk tiap peran (Case ID, Aktivitas, ...)."""
+
+    def __init__(self, parent, df):
+        self.df = df
+        self.result = None
+        self.top = tk.Toplevel(parent)
+        self.top.title("Pemetaan kolom")
+        self.top.transient(parent.winfo_toplevel())
+        self.top.resizable(False, False)
+        guess = guess_mapping(df)
+        columns = [str(c) for c in df.columns]
+        body = ttk.Frame(self.top, padding=14)
+        body.pack(fill="both", expand=True)
+        ttk.Label(body, text="Tentukan kolom untuk setiap peran. Kolom bertanda * wajib.",
+                  wraplength=360).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
+        self.vars = {}
+        for row, (label, std, required) in enumerate(ROLES, start=1):
+            ttk.Label(body, text=label + (" *" if required else "")).grid(
+                row=row, column=0, sticky="w", padx=(0, 12), pady=3)
+            var = tk.StringVar(value=guess.get(std) or ("" if required else NONE_CHOICE))
+            values = columns if required else [NONE_CHOICE] + columns
+            ttk.Combobox(body, textvariable=var, values=values, state="readonly",
+                         width=32).grid(row=row, column=1, pady=3)
+            self.vars[std] = var
+        self.error = ttk.Label(body, text="", foreground="#b42318")
+        self.error.grid(row=len(ROLES) + 1, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        buttons = ttk.Frame(body)
+        buttons.grid(row=len(ROLES) + 2, column=0, columnspan=2, sticky="e", pady=(10, 0))
+        ttk.Button(buttons, text="Batal", command=self.top.destroy).pack(side="right")
+        ttk.Button(buttons, text="Pakai pemetaan", style="Accent.TButton",
+                   command=self._ok).pack(side="right", padx=(0, 6))
+
+    def _ok(self):
+        mapping = {}
+        for _label, std, required in ROLES:
+            value = self.vars[std].get()
+            if not value or value == NONE_CHOICE:
+                if required:
+                    self.error.config(text="Kolom wajib belum dipilih.")
+                    return
+                value = None
+            mapping[std] = value
+        chosen = [v for v in mapping.values() if v]
+        if len(set(chosen)) != len(chosen):
+            self.error.config(text="Satu kolom tidak boleh dipakai dua kali.")
+            return
+        self.result = mapping
+        self.top.destroy()
+
+    def show(self):
+        self.top.grab_set()
+        self.top.wait_window()
+        return self.result
 
 
 if __name__ == "__main__":

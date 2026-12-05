@@ -13,8 +13,8 @@ def check_file(path):
     path = Path(path)
     if not path.exists():
         raise LogError(f"File tidak ditemukan: {path}")
-    if not path.name.lower().endswith((".xes", ".xes.gz")):
-        raise LogError("File harus berformat .xes atau .xes.gz")
+    if not path.name.lower().endswith((".xes", ".xes.gz", ".csv", ".tsv")):
+        raise LogError("File harus berformat .xes, .xes.gz, .csv, atau .tsv")
 
 
 def validate(df):

@@ -5,6 +5,7 @@ from pathlib import Path
 import pandas as pd
 import pm4py
 
+from mapping import read_table
 from validation import LogError, check_file, validate
 
 
@@ -21,6 +22,9 @@ def load_event_log(path):
 def load_cached(path):
     check_file(path)
     path = Path(path)
+    if path.name.lower().endswith((".csv", ".tsv")):
+        start = time.perf_counter()
+        return read_table(path), time.perf_counter() - start
     cache = path.parent / (path.name + ".pkl")
     if cache.exists() and cache.stat().st_mtime >= path.stat().st_mtime:
         start = time.perf_counter()

@@ -41,11 +41,13 @@ class OverviewPanel(ttk.Frame):
                                          font=("TkDefaultFont", 10, "bold"))
             self.values[key].grid(row=row, column=1, sticky="w", pady=2)
 
+        self.note = ttk.Label(self, text="", foreground="#b45309")
+        self.note.grid(row=len(METRICS) + 2, column=0, columnspan=3, sticky="w")
         self.status = ttk.Label(self, text="", style="Muted.TLabel")
         self.status.grid(row=len(METRICS) + 1, column=0, columnspan=2, sticky="w",
                          pady=(6, 0))
 
-        table_row = len(METRICS) + 2
+        table_row = len(METRICS) + 3
         self.table = ttk.Treeview(
             self, columns=[c[0] for c in TABLE_COLUMNS], show="headings", height=12
         )
@@ -67,9 +69,13 @@ class OverviewPanel(ttk.Frame):
         info, freq = result
         self.values["cases"].config(text=thousands(info["cases"]))
         self.values["events"].config(text=thousands(info["events"]))
-        self.values["first_event"].config(text=info["first_event"].strftime("%Y-%m-%d %H:%M"))
-        self.values["last_event"].config(text=info["last_event"].strftime("%Y-%m-%d %H:%M"))
-        self.values["mean_cycle_days"].config(text=f"{info['mean_cycle_days']:.2f}")
+        def stamp(value):
+            return "-" if value is None or value != value else value.strftime("%Y-%m-%d %H:%M")
+
+        self.values["first_event"].config(text=stamp(info["first_event"]))
+        self.values["last_event"].config(text=stamp(info["last_event"]))
+        mean = info["mean_cycle_days"]
+        self.values["mean_cycle_days"].config(text="-" if mean != mean else f"{mean:.2f}")
 
         self.table.delete(*self.table.get_children())
         for activity, events, cases in freq.itertuples(index=False):
@@ -79,11 +85,15 @@ class OverviewPanel(ttk.Frame):
     def fail(self, error):
         self.status.config(text=f"Gagal menghitung: {error}")
 
+    def set_note(self, text):
+        self.note.config(text=text)
+
     def reset(self):
         for label in self.values.values():
             label.config(text="-")
         self.table.delete(*self.table.get_children())
         self.status.config(text="")
+        self.note.config(text="")
 
 
 if __name__ == "__main__":

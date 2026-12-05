@@ -1,0 +1,2 @@
+﻿waktu_catat,label_log,preprocessing,algoritma,parameter,versi_pm4py,jumlah_case,jumlah_event,waktu_discovery_detik,place,transition,soundness,alasan_soundness,fitness,precision,generalization,simplicity,keterangan_metrik_gagal
+2026-12-05T17:35:27,Sepsis Cases - Event Log.xes.gz,urut per case lalu timestamp (stabil),alpha,default,2.7.23.12,1050,15214,0.046,6,16,Not Sound,Input is ok.; Petri Net is a not a worflow net.,0.2659,0.4426,0.9132,0.4783,
