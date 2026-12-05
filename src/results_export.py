@@ -1,10 +1,9 @@
-"""Catatan hasil eksperimen per model (konfigurasi + metrik) ke CSV."""
 import csv
 from datetime import datetime
 from pathlib import Path
 
 FIELDS = [
-    "waktu_catat", "label_log", "algoritma", "parameter", "versi_pm4py",
+    "waktu_catat", "label_log", "preprocessing", "algoritma", "parameter", "versi_pm4py",
     "jumlah_case", "jumlah_event", "waktu_discovery_detik", "place", "transition",
     "soundness", "alasan_soundness", "fitness", "precision", "generalization",
     "simplicity", "keterangan_metrik_gagal",
@@ -23,6 +22,7 @@ def result_row(result, log_label=""):
     return {
         "waktu_catat": datetime.now().isoformat(timespec="seconds"),
         "label_log": log_label,
+        "preprocessing": "urut per case lalu timestamp (stabil)",
         "algoritma": result.algorithm,
         "parameter": params,
         "versi_pm4py": result.pm4py_version,
@@ -42,7 +42,6 @@ def result_row(result, log_label=""):
 
 
 def append_result(path, result, log_label=""):
-    """Tambahkan satu baris; header ditulis bila file belum ada."""
     path = Path(path)
     new_file = not path.exists() or path.stat().st_size == 0
     with open(path, "a", newline="", encoding="utf-8-sig") as handle:

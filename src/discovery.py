@@ -28,12 +28,10 @@ class DiscoveryResult:
 
 
 def prepare_log(df):
-    """Urutan event konsisten untuk semua algoritma: case, lalu timestamp (stabil)."""
     return df.sort_values([CASE, TIME], kind="mergesort").reset_index(drop=True)
 
 
 def export_svg(result, path):
-    """Ekspor Petri net hasil discovery ke SVG lewat visualizer PM4Py."""
     from pm4py.visualization.petri_net import visualizer as pn_visualizer
     gviz = pn_visualizer.apply(
         result.net, result.im, result.fm,
@@ -42,7 +40,6 @@ def export_svg(result, path):
 
 
 def discover_and_evaluate(algo, df, out_png, params=None, progress=None):
-    """Satu model per eksekusi: discovery -> render -> soundness + 4 metrik."""
     params = params or {}
     notify = progress or (lambda _text: None)
     notify("Menyiapkan log dan menjalankan discovery...")
@@ -68,6 +65,12 @@ def discover_and_evaluate(algo, df, out_png, params=None, progress=None):
     return result
 
 
+def marking_text(marking):
+    if not marking:
+        return "(kosong)"
+    return ", ".join(f"{getattr(p, 'name', p)}:{n}" for p, n in marking.items())
+
+
 def _count_elements(net):
     return len(net.places), len(net.transitions)
 
@@ -82,12 +85,12 @@ def discover_alpha(df, out_png):
     )
     elapsed = time.perf_counter() - start
     places, transitions = _count_elements(net)
-    
+
     pm4py.save_vis_petri_net(
         net, im, fm, str(out_png),
         bgcolor="white", rankdir="LR"
     )
-    
+
     return DiscoveryResult(
         algorithm="alpha",
         rule="Alpha Miner klasik; tanpa parameter tambahan.",
@@ -117,12 +120,12 @@ def discover_heuristics(df, out_png, dependency=0.5, and_threshold=0.65, loop_tw
     )
     elapsed = time.perf_counter() - start
     places, transitions = _count_elements(net)
-    
+
     pm4py.save_vis_petri_net(
         net, im, fm, str(out_png),
         bgcolor="white", rankdir="LR"
     )
-    
+
     return DiscoveryResult(
         algorithm="heuristics",
         rule=(f"Heuristics Miner; dependency_threshold={dependency}, "
@@ -152,15 +155,17 @@ def discover_inductive(df, out_png, noise_threshold=0.0):
     net, im, fm = pm4py.convert_to_petri_net(tree)
     elapsed = time.perf_counter() - start
     places, transitions = _count_elements(net)
-    
+
     pm4py.save_vis_petri_net(
         net, im, fm, str(out_png),
         bgcolor="white", rankdir="LR"
     )
-    
+
     return DiscoveryResult(
         algorithm="inductive",
-        rule=f"Inductive Miner (IMf) dengan noise_threshold={noise_threshold}; process tree dikonversi ke Petri net.",
+        rule=(f"Inductive Miner ({'IMf' if noise_threshold > 0 else 'IM'}), "
+              f"noise_threshold={noise_threshold}; process tree dikonversi ke Petri net "
+              "(waktu discovery sudah termasuk konversi)."),
         elapsed_seconds=elapsed,
         n_cases=df[CASE].nunique(),
         n_events=len(df),

@@ -8,7 +8,7 @@ from tkinter import ttk
 
 from about import get_about_info
 from case_explorer_panel import CaseExplorerPanel
-from case_filter_panel import CaseFilterPanel
+from filter_builder_panel import FilterBuilderPanel
 from discovery_panel import DiscoveryPanel
 from import_panel import ImportPanel
 from overview_panel import OverviewPanel
@@ -28,7 +28,7 @@ class AboutPanel(ttk.Frame):
 
 
 def main():
-    sys.setswitchinterval(0.001)  # beri Tk kesempatan lebih sering saat PM4Py menghitung
+    sys.setswitchinterval(0.001)
     root = tk.Tk()
     root.title("Process Mining Event Log Analyzer")
     width = min(1180, root.winfo_screenwidth() - 40)
@@ -60,10 +60,12 @@ def main():
 
     overview = OverviewPanel(content)
     explorer = CaseExplorerPanel(content)
-    case_filter = CaseFilterPanel(content, on_open_case=lambda cid: open_case(cid))
+    builder = FilterBuilderPanel(
+        content, on_open_case=lambda cid: open_case(cid),
+        on_filtered=lambda df, run: apply_active(df, run))
     discovery = DiscoveryPanel(content)
     about = AboutPanel(content)
-    data_panels = [overview, case_filter, explorer, discovery]
+    data_panels = [overview, builder, explorer, discovery]
     pages = data_panels + [about]
     for page in pages:
         page.grid(row=0, column=0, sticky="nsew")
@@ -117,7 +119,7 @@ def main():
     add_section("RINGKASAN")
     add_nav("Overview", overview)
     add_section("ANALISIS LOG")
-    add_nav("Case Filter", case_filter)
+    add_nav("Filter Builder", builder)
     add_nav("Case Explorer", explorer)
     add_section("PROCESS DISCOVERY")
     add_nav("Discovery", discovery)
@@ -141,17 +143,28 @@ def main():
     import_card = ttk.Frame(main_area, style="Card.TFrame", padding=(16, 8))
     import_card.pack(fill="x", padx=20, pady=(8, 0))
 
+    def apply_active(df, run):
+        full = state["df"]
+        total = full["case:concept:name"].nunique() if full is not None else 0
+        filtered = run is not None and bool(run.steps)
+        note = (f"Log hasil filter: {df['case:concept:name'].nunique()} dari {total} case"
+                if filtered else "")
+        overview.show(df)
+        explorer.show(df)
+        overview.set_note(note)
+        explorer.set_note(note)
+
     def on_loaded(df, info):
         state["df"] = df
-        discovery._log_label = import_panel.file_label.cget("text")
-        for panel in data_panels:
-            panel.show(df)
+        discovery._log_label = Path(import_panel._path).name
+        discovery.show(df)
+        builder.show(df)
 
     def rerun():
         if state["df"] is None:
             return
-        for panel in data_panels:
-            panel.show(state["df"])
+        discovery.show(state["df"])
+        builder.reapply()
 
     def reset():
         state["df"] = None

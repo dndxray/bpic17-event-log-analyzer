@@ -1,0 +1,2 @@
+﻿waktu_catat,label_log,preprocessing,algoritma,parameter,versi_pm4py,jumlah_case,jumlah_event,waktu_discovery_detik,place,transition,soundness,alasan_soundness,fitness,precision,generalization,simplicity,keterangan_metrik_gagal
+2026-12-05T17:38:22,Sepsis Cases - Event Log.xes.gz,urut per case lalu timestamp (stabil),inductive,noise_threshold=0.0,2.7.23.12,1050,15214,0.520,39,50,Sound,Input is ok.; Petri Net is a workflow net.; Every place is covered by s-components.,1.0000,0.2576,0.9025,0.6224,

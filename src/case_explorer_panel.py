@@ -52,6 +52,8 @@ class CaseExplorerPanel(ttk.Frame):
         ttk.Entry(top, textvariable=self.query, width=24).pack(side="left", padx=8)
         self.info = ttk.Label(top, text="", style="Muted.TLabel")
         self.info.pack(side="left")
+        self.note = ttk.Label(top, text="", foreground="#b45309")
+        self.note.pack(side="left", padx=12)
 
         # dua tabel berdampingan: kiri daftar case, kanan urutan event (hemat tinggi layar)
         tables = ttk.Frame(self)
@@ -72,8 +74,13 @@ class CaseExplorerPanel(ttk.Frame):
         detail_frame, self.event_table = make_table(tables, EVENT_COLUMNS, 3)
         detail_frame.grid(row=1, column=1, sticky="nsew")
 
+    def set_note(self, text):
+        self.note.config(text=text)
+
     def show(self, df):
         self.df = df
+        self.event_table.delete(*self.event_table.get_children())
+        self.detail_title.config(text="Pilih case untuk melihat urutan event")
         self.info.config(text="Menghitung...")
         run_async(self, case_list, (df,), self.set_cases, self.fail)
 
@@ -131,6 +138,7 @@ class CaseExplorerPanel(ttk.Frame):
         self.info.config(text="")
         self.detail_title.config(text="Pilih case untuk melihat urutan event")
         self.query.set("")
+        self.note.config(text="")
 
 
 if __name__ == "__main__":
