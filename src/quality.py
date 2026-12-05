@@ -83,31 +83,40 @@ def _summarize_diagnostics(diagnostics):
 
 @contextmanager
 def _inplace_node_merging():
-    """Percepat Woflan tanpa mengubah hasilnya.
+    """Percepat Woflan tanpa mengubah hasilnya (aktif hanya selama pemeriksaan).
 
-    Woflan menggabungkan node graf coverability satu per satu lewat
-    ``contracted_nodes``; secara bawaan networkx menyalin SELURUH graf pada tiap
-    penggabungan (copy=True), sehingga net dengan banyak cabang paralel bisa
-    memakan puluhan menit. Graf asal tidak dipakai lagi setelah digabung, jadi
-    penggabungan di tempat (copy=False) memberi hasil identik jauh lebih cepat.
-    Patch hanya berlaku selama pemeriksaan soundness lalu dikembalikan.
+    Dua perubahan, keduanya dipasang sementara lalu dikembalikan:
+    1. Pembangunan minimal coverability tree (``fast_mct``): logika identik dengan
+       PM4Py, tetapi pencarian marking memakai hash/bitmap, bukan scan linear ke
+       semua node tiap iterasi. Ini penyebab utama lambatnya Woflan pada net
+       dengan banyak loop paralel (mis. hasil Inductive Miner pada Sepsis).
+    2. Penggabungan node (``contracted_nodes``) di tempat (copy=False), karena
+       graf asal tidak dipakai lagi setelah digabung.
     """
     try:
         from pm4py.util import nx_utils
-        original = nx_utils.contracted_nodes
+        import pm4py.algo.analysis.woflan.graphs.minimal_coverability_graph.minimal_coverability_graph as mcg_module
+        try:
+            from . import fast_mct
+        except ImportError:
+            import fast_mct
+        original_merge = nx_utils.contracted_nodes
+        original_tree = mcg_module.minimal_coverability_tree
     except Exception:  # struktur PM4Py berbeda: jalankan apa adanya
         yield
         return
 
     def merged(graph, node_u, node_v, *args, **kwargs):
         kwargs.setdefault("copy", False)
-        return original(graph, node_u, node_v, *args, **kwargs)
+        return original_merge(graph, node_u, node_v, *args, **kwargs)
 
     nx_utils.contracted_nodes = merged
+    mcg_module.minimal_coverability_tree = fast_mct.minimal_coverability_tree
     try:
         yield
     finally:
-        nx_utils.contracted_nodes = original
+        nx_utils.contracted_nodes = original_merge
+        mcg_module.minimal_coverability_tree = original_tree
 
 
 def _interpret_soundness(outcome):
