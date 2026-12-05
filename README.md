@@ -28,6 +28,51 @@ menjelajahi detail case, lalu mengekspor hasil ke CSV.
 - **Hitung ulang / Reset** untuk memproses ulang log atau mengosongkan hasil.
 - **About**: versi Python, Tk, PM4Py, pandas, dan NumPy.
 
+## Tahap 2: Process Discovery dan Kualitas Model (Sepsis, Exercise 11.10)
+
+Menu **Discovery** dikembangkan untuk Tahap 2. Semua nilai dihitung dari log
+yang dimuat lewat GUI (tidak ada nilai, nama berkas, atau nama aktivitas yang
+ditanam), jadi dapat dipakai pada log XES lain.
+
+| Kode | Fitur | Lokasi |
+| --- | --- | --- |
+| F08 | Impor XES, ringkasan (case, event, aktivitas, atribut, pemetaan case/activity/timestamp), pesan error berkas tidak valid | `import_panel.py`, `validation.py`, `log_summary.py` |
+| F09 | Alpha Miner (default) dan Inductive Miner (`noise_threshold=0.0`); menghasilkan Petri net + initial/final marking | `discovery.py` |
+| F10 | Visualisasi Petri net, zoom (scroll), Fit, 100%, ekspor PNG dan SVG | `discovery_panel.py` |
+| F11 | Soundness lewat `pm4py.check_soundness` (Sound / Not Sound / N/A + alasan) | `quality.py` |
+| F12 | Fitness, precision, generalization, simplicity lewat fungsi bawaan PM4Py (parameter default) | `quality.py` |
+
+Fungsi PM4Py yang dipanggil: `check_soundness`, `fitness_token_based_replay`
+(nilai `log_fitness`), `precision_token_based_replay`, `generalization_tbr`,
+`simplicity_petri_net`. Jika suatu fungsi gagal atau menghasilkan NaN, GUI
+menampilkan **N/A** beserta penyebabnya (bukan 0). Hasil `check_soundness`
+berupa tuple `(bool, diagnostik)`; yang dibaca adalah elemen pertama.
+
+Protokol: kedua algoritma memakai log yang sama dengan urutan event yang sama
+(`prepare_log`: urut per case lalu timestamp, stabil). Waktu discovery hanya
+mengukur pemanggilan miner (tidak termasuk impor dan render). Satu model
+diproses pada satu waktu; jika gagal, hasil lama dikosongkan.
+
+Langkah demo:
+
+1. Pilih file Sepsis (`.xes` atau `.xes.gz`) -> lihat ringkasan log.
+2. Menu Discovery -> algoritma `alpha` -> Jalankan Discovery.
+3. Catat hasil dengan **Catat hasil ke CSV...** (baris ditambahkan; header
+   berisi versi PM4Py, jumlah case/event, parameter, waktu discovery, soundness,
+   dan empat metrik). Ulangi dengan `inductive` (noise 0.0) ke berkas CSV yang sama.
+
+Soundness memakai `pm4py.check_soundness` (Woflan) di proses terpisah dengan batas
+waktu yang dapat diatur di GUI (bawaan 180 detik); jika lewat batas, hasilnya N/A
+beserta alasannya. Selama pemeriksaan, penggabungan node pada graf coverability
+dilakukan di tempat (`copy=False`) agar tidak menyalin seluruh graf tiap
+penggabungan; hasilnya identik dengan perilaku bawaan (diuji pada model
+Alpha/Inductive/Heuristics) tetapi jauh lebih cepat.
+
+Catatan: gambar Petri net dibuat PM4Py lewat **Graphviz**; pasang program
+Graphviz (perintah `dot` harus ada di PATH). Evaluasi pada seluruh Sepsis log
+bisa memakan waktu beberapa menit untuk Alpha Miner; GUI tetap responsif karena
+berjalan di background thread.
+
 ## Struktur Folder
 
 ```
