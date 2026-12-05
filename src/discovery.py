@@ -5,6 +5,7 @@ from typing import Any
 import pm4py
 
 from columns import ACTIVITY, CASE, TIME
+from quality import QualityReport, evaluate_model
 
 
 @dataclass
@@ -22,6 +23,49 @@ class DiscoveryResult:
     fm: Any = None
     pm4py_version: str = ""
     process_tree: str | None = None
+    quality: QualityReport | None = None
+    parameters: dict | None = None
+
+
+def prepare_log(df):
+    """Urutan event konsisten untuk semua algoritma: case, lalu timestamp (stabil)."""
+    return df.sort_values([CASE, TIME], kind="mergesort").reset_index(drop=True)
+
+
+def export_svg(result, path):
+    """Ekspor Petri net hasil discovery ke SVG lewat visualizer PM4Py."""
+    from pm4py.visualization.petri_net import visualizer as pn_visualizer
+    gviz = pn_visualizer.apply(
+        result.net, result.im, result.fm,
+        parameters={"format": "svg", "bgcolor": "white", "rankdir": "LR"})
+    pn_visualizer.save(gviz, str(path))
+
+
+def discover_and_evaluate(algo, df, out_png, params=None, progress=None):
+    """Satu model per eksekusi: discovery -> render -> soundness + 4 metrik."""
+    params = params or {}
+    notify = progress or (lambda _text: None)
+    notify("Menyiapkan log dan menjalankan discovery...")
+    df = prepare_log(df)
+    if algo == "alpha":
+        result = discover_alpha(df, out_png)
+        result.parameters = {}
+    elif algo == "heuristics":
+        result = discover_heuristics(
+            df, out_png, params.get("dependency", 0.5),
+            params.get("and_threshold", 0.65), params.get("loop_two", 0.5))
+        result.parameters = {"dependency_threshold": params.get("dependency", 0.5),
+                             "and_threshold": params.get("and_threshold", 0.65),
+                             "loop_two_threshold": params.get("loop_two", 0.5)}
+    elif algo == "inductive":
+        noise = params.get("noise", 0.0)
+        result = discover_inductive(df, out_png, noise)
+        result.parameters = {"noise_threshold": noise}
+    else:
+        raise ValueError(f"Algoritma tidak dikenal: {algo}")
+    result.quality = evaluate_model(df, result.net, result.im, result.fm, progress=notify,
+                                    soundness_timeout=params.get("soundness_timeout"))
+    return result
 
 
 def _count_elements(net):

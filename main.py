@@ -28,10 +28,13 @@ class AboutPanel(ttk.Frame):
 
 
 def main():
+    sys.setswitchinterval(0.001)  # beri Tk kesempatan lebih sering saat PM4Py menghitung
     root = tk.Tk()
     root.title("Process Mining Event Log Analyzer")
-    root.geometry("1180x820")
-    root.minsize(1000, 700)
+    width = min(1180, root.winfo_screenwidth() - 40)
+    height = min(820, root.winfo_screenheight() - 150)
+    root.geometry(f"{width}x{height}+10+10")
+    root.minsize(900, 520)
     apply_theme(root)
 
     shell = ttk.Frame(root, style="App.TFrame")
@@ -44,15 +47,13 @@ def main():
     main_area = ttk.Frame(shell, style="App.TFrame")
     main_area.pack(side="left", fill="both", expand=True)
 
-    header = ttk.Frame(main_area, style="Header.TFrame", padding=(24, 20, 24, 16))
+    header = ttk.Frame(main_area, style="Header.TFrame", padding=(24, 10, 24, 8))
     header.pack(fill="x")
     ttk.Label(header, text="Process Mining Event Log Analyzer",
-              style="Title.TLabel").pack(anchor="w")
-    ttk.Label(header, text="",
-              style="Subtitle.TLabel").pack(anchor="w", pady=(2, 0))
+              style="Title.TLabel").pack(side="left")
     ttk.Separator(main_area, orient="horizontal").pack(fill="x")
 
-    content = ttk.Frame(main_area, style="App.TFrame", padding=(20, 16, 20, 20))
+    content = ttk.Frame(main_area, style="App.TFrame", padding=(20, 8, 20, 10))
     content.rowconfigure(0, weight=1)
     content.columnconfigure(0, weight=1)
     content.grid_propagate(False)
@@ -137,11 +138,12 @@ def main():
     close_button.bind("<Enter>", lambda _e: close_button.config(fg=TEXT))
     close_button.bind("<Leave>", lambda _e: close_button.config(fg=MUTED))
 
-    import_card = ttk.Frame(main_area, style="Card.TFrame", padding=(20, 14))
-    import_card.pack(fill="x", padx=20, pady=(16, 0))
+    import_card = ttk.Frame(main_area, style="Card.TFrame", padding=(16, 8))
+    import_card.pack(fill="x", padx=20, pady=(8, 0))
 
     def on_loaded(df, info):
         state["df"] = df
+        discovery._log_label = import_panel.file_label.cget("text")
         for panel in data_panels:
             panel.show(df)
 
@@ -162,8 +164,8 @@ def main():
     import_panel = ImportPanel(import_card, on_loaded=on_loaded)
     import_panel.pack(fill="x")
 
-    actions = ttk.Frame(main_area, style="App.TFrame")
-    actions.pack(fill="x", padx=20, pady=(8, 0))
+    actions = ttk.Frame(header, style="Header.TFrame")
+    actions.pack(side="right")
     ttk.Button(actions, text="Hitung ulang", command=rerun).pack(side="right")
     ttk.Button(actions, text="Reset", command=reset).pack(side="right", padx=(0, 6))
 

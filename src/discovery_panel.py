@@ -1,10 +1,12 @@
+import time
 import tkinter as tk
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from tkinter import filedialog, ttk
 
-from discovery import (DiscoveryResult, discover_alpha, discover_heuristics,
-                       discover_inductive)
+from discovery import DiscoveryResult, discover_and_evaluate, export_svg
+from log_summary import format_summary, summarize_log
+from results_export import append_result
 from worker import run_async
 
 try:
@@ -13,7 +15,16 @@ except ImportError:
     Image = ImageTk = None
 
 
-class DiscoveryPanel(ttk.Frame):
+QUALITY_ROWS = [
+    ("soundness", "Soundness", "Model bisa selesai dengan benar, tanpa deadlock/dead transition."),
+    ("fitness", "Fitness", "Seberapa banyak perilaku log bisa direplay oleh model."),
+    ("precision", "Precision", "Model tidak mengizinkan perilaku di luar yang ada di log."),
+    ("generalization", "Generalization", "Model tidak overfit; perilaku wajar yang belum terlihat tetap bisa ditangani."),
+    ("simplicity", "Simplicity", "Model sederhana (arc degree rendah)."),
+]
+
+
+class _DiscoveryBody(ttk.Frame):
 
     def __init__(self, parent):
         super().__init__(parent, padding=10)
@@ -22,9 +33,14 @@ class DiscoveryPanel(ttk.Frame):
         self._photo = None
         self._raw_image = None
         self.zoom_level = 1.0
+        self._run_id = 0
+        self._running = False
+        self._stage = ""
+        self._log_label = ""
+        self.bind("<Configure>", lambda _e: self._rewrap())
 
         self.heading = ttk.Label(
-            self, text="Process Discovery: Alpha, Heuristics, Inductive Miner",
+            self, text="Process Discovery dan Kualitas Model: Alpha, Inductive, Heuristics Miner",
             style="PageTitle.TLabel", wraplength=800, justify="left")
         self.heading.pack(anchor="w", pady=(0, 4))
         ttk.Label(
@@ -33,6 +49,10 @@ class DiscoveryPanel(ttk.Frame):
                   "lain TIDAK diterapkan otomatis; gunakan log penuh atau filter manual."),
             wraplength=800, justify="left", style="Muted.TLabel",
         ).pack(anchor="w", pady=(0, 8))
+
+        self.summary_label = ttk.Label(self, text="Belum ada log dimuat.", wraplength=900,
+                                       justify="left", style="CardHeading.TLabel")
+        self.summary_label.pack(anchor="w", pady=(0, 8))
 
         controls = ttk.Frame(self)
         controls.pack(fill="x", pady=(0, 6))
@@ -66,6 +86,14 @@ class DiscoveryPanel(ttk.Frame):
         ttk.Spinbox(self.ind_frame, from_=0.0, to=1.0, increment=0.05,
                     textvariable=self.noise, width=5).pack(side="left", padx=(2, 0))
 
+        controls2 = ttk.Frame(self)
+        controls2.pack(fill="x", pady=(0, 6), after=controls)
+        ttk.Label(controls2, text="Batas waktu soundness (detik, 0 = tanpa batas):",
+                  style="Muted.TLabel").pack(side="left")
+        self.sound_limit = tk.IntVar(value=180)
+        ttk.Spinbox(controls2, from_=0, to=3600, increment=30,
+                    textvariable=self.sound_limit, width=6).pack(side="left", padx=(6, 0))
+
         self.run_button = ttk.Button(controls, text="Jalankan Discovery",
                                      command=self.run, style="Accent.TButton")
         self.run_button.pack(side="right")
@@ -80,9 +108,23 @@ class DiscoveryPanel(ttk.Frame):
         self.metrics_label = ttk.Label(info, text="", style="CardHeading.TLabel")
         self.metrics_label.pack(anchor="w")
 
+        self.quality_frame = ttk.Frame(self)
+        self.quality_frame.pack(fill="x", pady=(2, 6))
+        self.quality_vars = {}
+        for col, (key, title, hint) in enumerate(QUALITY_ROWS):
+            box = ttk.Frame(self.quality_frame, style="Card.TFrame", padding=(10, 4))
+            box.grid(row=0, column=col, sticky="nsew", padx=(0, 6))
+            self.quality_frame.columnconfigure(col, weight=1)
+            ttk.Label(box, text=title, style="CardMuted.TLabel").pack(anchor="w")
+            var = tk.StringVar(value="-")
+            self.quality_vars[key] = var
+            ttk.Label(box, textvariable=var, style="CardHeading.TLabel").pack(anchor="w")
+        self.quality_note = ttk.Label(self, text="", wraplength=900, justify="left",
+                                      style="Muted.TLabel")
+        self.quality_note.pack(anchor="w", pady=(0, 4))
+
         canvas_frame = ttk.Frame(self)
-        canvas_frame.pack(fill="both", expand=True)
-        self.canvas = tk.Canvas(canvas_frame, background="#ffffff",
+        self.canvas = tk.Canvas(canvas_frame, background="#ffffff", height=300,
                                 highlightthickness=1, highlightbackground="#dde2e8")
 
         style = ttk.Style()
@@ -103,7 +145,7 @@ class DiscoveryPanel(ttk.Frame):
         self.canvas.bind("<ButtonPress-1>", self._on_drag_start)
         self.canvas.bind("<B1-Motion>", self._on_drag_motion)
 
-        self.tree_text = tk.Text(self, height=4, wrap="none", state="disabled",
+        self.tree_text = tk.Text(self, height=2, wrap="none", state="disabled",
                                  font=("Courier", 9))
         self.tree_text.pack(fill="x", pady=(6, 0))
 
@@ -112,10 +154,38 @@ class DiscoveryPanel(ttk.Frame):
         ttk.Button(export_row, text="Fit", command=self.fit_to_canvas).pack(side="left")
         ttk.Button(export_row, text="100%", command=self.reset_zoom).pack(side="left", padx=(6, 0))
         ttk.Button(export_row, text="Simpan PNG...", command=self.export_png).pack(side="right")
+        ttk.Button(export_row, text="Simpan SVG...", command=self.export_svg_file).pack(
+            side="right", padx=(0, 6))
+        ttk.Button(export_row, text="Catat hasil ke CSV...",
+                   command=self.export_results).pack(side="right", padx=(0, 6))
         ttk.Button(export_row, text="Salin process tree",
                    command=self.copy_tree).pack(side="right", padx=(0, 6))
 
+        ttk.Button(export_row, text="Arti metrik", command=self.show_metric_help).pack(
+            side="left", padx=(6, 0))
+
+        # urutan pack: bawah dulu agar tombol tidak hilang saat layar sempit
+        self.tree_text.pack_forget()
+        export_row.pack_forget()
+        export_row.pack(side="bottom", fill="x", pady=(6, 0))
+        self.tree_text.pack(side="bottom", fill="x", pady=(6, 0))
+        canvas_frame.pack(side="top", fill="both", expand=True)
+
         self._toggle_params()
+
+    def show_metric_help(self):
+        from tkinter import messagebox
+        messagebox.showinfo(
+            "Arti metrik",
+            "\n\n".join(f"{title}: {hint}" for _key, title, hint in QUALITY_ROWS))
+
+    def _rewrap(self):
+        width = max(300, self.winfo_width() - 40)
+        for child in self.winfo_children():
+            if isinstance(child, ttk.Label):
+                child.configure(wraplength=width)
+        self.rule_label.configure(wraplength=width)
+        self.quality_note.configure(wraplength=width)
 
     def _toggle_params(self):
         for frame in (self.heur_frame, self.ind_frame):
@@ -193,12 +263,31 @@ class DiscoveryPanel(ttk.Frame):
     def show(self, df):
         self.df = df
         self.reset_result()
+        self.summary_label.config(text="Menghitung ringkasan log...")
+        self._summary_request = getattr(self, "_summary_request", 0) + 1
+        request = self._summary_request
+        run_async(
+            self, summarize_log, (df,),
+            lambda info: self._set_summary(request, info),
+            lambda err: self.summary_label.config(text=f"Gagal meringkas log: {err}"))
+
+    def _set_summary(self, request, info):
+        if request == getattr(self, "_summary_request", 0):
+            self.summary_label.config(text=format_summary(info))
 
     def reset(self):
         self.df = None
+        self._summary_request = getattr(self, "_summary_request", 0) + 1
+        self.summary_label.config(text="Belum ada log dimuat.")
         self.reset_result()
 
     def reset_result(self):
+        self._run_id += 1  # hasil run lama yang masih berjalan diabaikan
+        self._running = False
+        self.run_button.config(state="normal")
+        for var in self.quality_vars.values():
+            var.set("-")
+        self.quality_note.config(text="")
         self.result = None
         self._photo = None
         self._raw_image = None
@@ -223,22 +312,50 @@ class DiscoveryPanel(ttk.Frame):
         tmp.close()
         out_png = Path(tmp.name)
 
-        if algo == "alpha":
-            fn, args = discover_alpha, (self.df, out_png)
-        elif algo == "heuristics":
-            fn, args = discover_heuristics, (
-                self.df, out_png,
-                float(self.dep.get()), float(self.and_t.get()), float(self.loop.get()),
-            )
-        else:
-            fn, args = discover_inductive, (self.df, out_png, float(self.noise.get()))
-
-        self.status.config(text=f"Menjalankan {algo}...")
+        params = {
+            "dependency": float(self.dep.get()),
+            "and_threshold": float(self.and_t.get()),
+            "loop_two": float(self.loop.get()),
+            "noise": float(self.noise.get()),
+            "soundness_timeout": max(0, int(self.sound_limit.get())),
+        }
+        self.result = None
+        self._photo = None
+        self._raw_image = None
+        self.canvas.delete("all")
+        self.rule_label.config(text="")
+        self.metrics_label.config(text="")
+        self._set_tree_text("")
+        self._run_id += 1
+        run_id = self._run_id
+        for var in self.quality_vars.values():
+            var.set("...")
+        self.quality_note.config(text="")
+        self.status.config(text=f"Menjalankan {algo} + evaluasi kualitas...")
         self.run_button.config(state="disabled")
-        run_async(self, fn, args, self._done, self._fail)
+        self._running = True
+        self._stage = "Menyiapkan..."
+        started = time.perf_counter()
 
-    def _done(self, result: DiscoveryResult):
+        def set_stage(text):
+            self._stage = text  # dipanggil dari thread kerja; hanya menyimpan teks
+
+        def poll():
+            if self._running and run_id == self._run_id:
+                self.status.config(
+                    text=f"[{algo}] {self._stage} ({time.perf_counter() - started:.0f} dtk)")
+                self.after(500, poll)
+
+        self.after(500, poll)
+        run_async(self, discover_and_evaluate, (algo, self.df, out_png, params, set_stage),
+                  lambda r: self._done(run_id, r), lambda e: self._fail(run_id, e))
+
+    def _done(self, run_id, result: DiscoveryResult):
+        if run_id != self._run_id:
+            return
+        self._running = False
         self.result = result
+        self._show_quality(result.quality)
         self.status.config(text=f"Selesai dalam {result.elapsed_seconds:.1f}s")
         self.run_button.config(state="normal")
         self.rule_label.config(
@@ -250,9 +367,32 @@ class DiscoveryPanel(ttk.Frame):
         self._load_image(result.image_path)
         self._set_tree_text(result.process_tree or "")
 
-    def _fail(self, error):
+    def _fail(self, run_id, error):
+        if run_id != self._run_id:
+            return
+        self._running = False
+        for var in self.quality_vars.values():
+            var.set("N/A")
+        self.quality_note.config(text=f"Discovery gagal, tidak ada hasil baru: {error}")
         self.status.config(text=f"Gagal: {error}")
         self.run_button.config(state="normal")
+
+    def _show_quality(self, quality):
+        if quality is None:
+            return
+        self.quality_vars["soundness"].set(quality.soundness.status)
+        notes = []
+        if quality.soundness.reason:
+            notes.append(f"Soundness: {quality.soundness.reason}")
+        for key in ("fitness", "precision", "generalization", "simplicity"):
+            metric = getattr(quality, key)
+            self.quality_vars[key].set(metric.text())
+            if not metric.available:
+                notes.append(f"{key} N/A: {metric.error}")
+        if quality.timings:
+            notes.append("Waktu evaluasi: " + ", ".join(
+                f"{name} {sec:.1f}s" for name, sec in quality.timings.items()))
+        self.quality_note.config(text="\n".join(notes))
 
     def _load_image(self, path):
         try:
@@ -268,8 +408,14 @@ class DiscoveryPanel(ttk.Frame):
 
         new_w = max(1, int(self._raw_image.width * self.zoom_level))
         new_h = max(1, int(self._raw_image.height * self.zoom_level))
+        longest = max(new_w, new_h)
+        if longest > 8000:  # batasi ukuran gambar agar tidak berat/lag
+            factor = 8000 / longest
+            self.zoom_level *= factor
+            new_w = max(1, int(new_w * factor))
+            new_h = max(1, int(new_h * factor))
 
-        image = self._raw_image.resize((new_w, new_h), Image.Resampling.LANCZOS)
+        image = self._raw_image.resize((new_w, new_h), Image.Resampling.BILINEAR)
 
         self._photo = ImageTk.PhotoImage(image)
         self.canvas.delete("all")
@@ -294,7 +440,86 @@ class DiscoveryPanel(ttk.Frame):
         Path(path).write_bytes(Path(self.result.image_path).read_bytes())
         self.status.config(text=f"Tersimpan: {Path(path).name}")
 
+    def export_svg_file(self):
+        if self.result is None:
+            return
+        path = filedialog.asksaveasfilename(
+            defaultextension=".svg",
+            initialfile=f"petri_{self.result.algorithm}.svg",
+            filetypes=[("SVG", "*.svg")])
+        if not path:
+            return
+        try:
+            export_svg(self.result, path)
+            self.status.config(text=f"Tersimpan: {Path(path).name}")
+        except Exception as exc:
+            self.status.config(text=f"Gagal ekspor SVG: {exc}")
+
+    def export_results(self):
+        if self.result is None:
+            self.status.config(text="Belum ada hasil untuk dicatat.")
+            return
+        path = filedialog.asksaveasfilename(
+            defaultextension=".csv", initialfile="hasil_eksperimen.csv",
+            filetypes=[("CSV", "*.csv")], confirmoverwrite=False)
+        if not path:
+            return
+        try:
+            append_result(path, self.result, self._log_label)
+            self.status.config(text=f"Hasil ditambahkan ke {Path(path).name}")
+        except Exception as exc:
+            self.status.config(text=f"Gagal menyimpan CSV: {exc}")
+
     def copy_tree(self):
         if self.result and self.result.process_tree:
             self.clipboard_clear()
             self.clipboard_append(self.result.process_tree)
+
+
+class DiscoveryPanel(ttk.Frame):
+    """Pembungkus yang dapat di-scroll agar semua kontrol tetap terjangkau di layar pendek."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self._scroll = tk.Canvas(self, highlightthickness=0, background="#f4f6f8")
+        vbar = ttk.Scrollbar(self, orient="vertical", command=self._scroll.yview)
+        self._scroll.configure(yscrollcommand=vbar.set)
+        self._scroll.pack(side="left", fill="both", expand=True)
+        vbar.pack(side="right", fill="y")
+
+        self.body = _DiscoveryBody(self._scroll)
+        self._window = self._scroll.create_window((0, 0), window=self.body, anchor="nw")
+        self.body.bind("<Configure>", lambda _e: self._sync())
+        self._scroll.bind("<Configure>", lambda _e: self._sync())
+        self.bind_all("<MouseWheel>", self._on_wheel, add="+")
+
+    def _sync(self):
+        width = self._scroll.winfo_width()
+        height = max(self._scroll.winfo_height(), self.body.winfo_reqheight())
+        self._scroll.itemconfigure(self._window, width=width, height=height)
+        self._scroll.configure(scrollregion=(0, 0, width, height))
+
+    def _on_wheel(self, event):
+        if not self.winfo_viewable():
+            return
+        widget = event.widget
+        # roda mouse di atas gambar = zoom; di atas tabel/teks = scroll bawaan widget
+        if widget is self.body.canvas or isinstance(widget, (ttk.Treeview, tk.Text)):
+            return
+        if self._scroll.yview() == (0.0, 1.0):
+            return
+        self._scroll.yview_scroll(-1 if event.delta > 0 else 1, "units")
+
+    def show(self, df):
+        self.body.show(df)
+
+    def reset(self):
+        self.body.reset()
+
+    @property
+    def _log_label(self):
+        return self.body._log_label
+
+    @_log_label.setter
+    def _log_label(self, value):
+        self.body._log_label = value
