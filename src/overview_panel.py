@@ -1,6 +1,7 @@
 import tkinter as tk
 from tkinter import ttk
 
+from columns import ACTIVITY, CASE, TIME
 from import_panel import ImportPanel
 from overview import activity_frequency, overview
 from worker import run_async
@@ -8,6 +9,8 @@ from worker import run_async
 METRICS = [
     ("cases", "Total case"),
     ("events", "Total event"),
+    ("activities", "Aktivitas unik"),
+    ("variants", "Process variant"),
     ("first_event", "Event pertama (UTC)"),
     ("last_event", "Event terakhir (UTC)"),
     ("mean_cycle_days", "Rata-rata cycle time (hari)"),
@@ -20,7 +23,11 @@ TABLE_COLUMNS = [
 
 
 def compute(df):
-    return overview(df), activity_frequency(df)
+    info = dict(overview(df))
+    info["activities"] = df[ACTIVITY].nunique()
+    ordered = df.sort_values(TIME, kind="stable")
+    info["variants"] = ordered.groupby(CASE, sort=False)[ACTIVITY].agg(tuple).nunique()
+    return info, activity_frequency(df)
 
 
 def thousands(number):
@@ -69,6 +76,9 @@ class OverviewPanel(ttk.Frame):
         info, freq = result
         self.values["cases"].config(text=thousands(info["cases"]))
         self.values["events"].config(text=thousands(info["events"]))
+        self.values["activities"].config(text=thousands(info["activities"]))
+        self.values["variants"].config(text=thousands(info["variants"]))
+
         def stamp(value):
             return "-" if value is None or value != value else value.strftime("%Y-%m-%d %H:%M")
 
