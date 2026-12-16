@@ -101,6 +101,22 @@ def summary_frame(run, cm=None):
     }])
 
 
+def export_xes(run, path, cm=None):
+    """Tulis event log hasil filter ke XES."""
+    import pm4py
+
+    cm = cm or ColumnMap()
+    if run.df.empty:
+        raise ValueError("Hasil filter kosong.")
+    names = {cm.case: "case:concept:name", cm.activity: "concept:name",
+             cm.time: "time:timestamp", cm.lifecycle: "lifecycle:transition",
+             cm.resource: "org:resource"}
+    df = run.df.rename(columns=names)
+    df["case:concept:name"] = df["case:concept:name"].astype(str)
+    pm4py.write_xes(df, str(path), case_id_key="case:concept:name")
+    return Path(path)
+
+
 def export_all(run, base_path, cm=None):
     """Tulis 4 CSV: ringkasan, langkah, daftar case, bukti. Kembalikan daftar path."""
     base = Path(base_path)

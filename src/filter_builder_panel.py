@@ -443,6 +443,7 @@ class FilterBuilderPanel(ttk.Frame):
         self.status = ttk.Label(bar, text="", style="Muted.TLabel")
         self.status.pack(side="left", padx=10)
         ttk.Button(bar, text="Ekspor CSV", command=self.export_csv).pack(side="right")
+        ttk.Button(bar, text="Ekspor XES", command=self.export_xes).pack(side="right", padx=4)
 
         tables = ttk.Frame(self)
         tables.pack(fill="both", expand=True)
@@ -620,6 +621,21 @@ class FilterBuilderPanel(ttk.Frame):
         case_id = self._selected_case()
         if case_id is not None and self.on_open_case is not None:
             self.on_open_case(case_id)
+
+    def export_xes(self):
+        if self.run is None:
+            messagebox.showinfo("Ekspor XES", "Belum ada hasil filter.")
+            return
+        path = filedialog.asksaveasfilename(defaultextension=".xes", initialfile="BPIC2012_A.xes",
+                                            filetypes=[("XES", "*.xes")])
+        if not path:
+            return
+        try:
+            results.export_xes(self.run, path)
+        except Exception as err:
+            messagebox.showerror("Ekspor XES", f"Gagal menulis berkas: {err}")
+            return
+        messagebox.showinfo("Ekspor XES", f"Tersimpan: {path}")
 
     def export_csv(self):
         if self.run is None:
